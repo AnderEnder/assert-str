@@ -245,12 +245,13 @@ macro_rules! assert_str_trim_ne {
     });
 }
 
-/// Asserts that multiline strings([`&str`] or [`String`]) are identical when
-/// every line is trimmed and new lines are removed.
+/// Asserts that multiline strings([`&str`] or [`String`]) are identical after
+/// removing **all** whitespace (spaces, tabs, and line breaks, anywhere in the
+/// string). Useful for comparing minified and pretty-printed formats.
 ///
 /// # Examples
 ///
-/// Test on equality of two trimmed strings:
+/// Test on equality of two strings ignoring all whitespace:
 ///
 /// ```
 /// use assert_str::assert_str_trim_all_eq;
@@ -265,46 +266,30 @@ macro_rules! assert_str_trim_all_eq {
     ($left:expr, $right:expr) => ({
         match (&$left, &$right) {
             (left_val, right_val) => {
-                let left_lines = left_val
-                    .lines()
-                    .map(|line| line.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
+                let left_str = left_val.split_whitespace().collect::<String>();
+                let right_str = right_val.split_whitespace().collect::<String>();
 
-                let right_lines = right_val
-                    .lines()
-                    .map(|line| line.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                if !(left_lines == right_lines) {
+                if !(left_str == right_str) {
                     panic!(r#"assertion failed: `(left == right)`
   left: `{}`,
- right: `{}`"#, left_lines.join("\n"), right_lines.join("\n"))
+ right: `{}`"#, left_str, right_str)
                 }
             }
         }
     });
     ($left:expr, $right:expr,) => ({
-        $crate::assert_str_trim_eq!($left, $right)
+        $crate::assert_str_trim_all_eq!($left, $right)
     });
     ($left:expr, $right:expr, $($arg:tt)+) => ({
         match (&$left, &$right) {
             (left_val, right_val) => {
-                let left_lines = left_val
-                    .lines()
-                    .map(|line| line.trim())
-                    .fold(String::new(), |acc, x| acc + x);
+                let left_str = left_val.split_whitespace().collect::<String>();
+                let right_str = right_val.split_whitespace().collect::<String>();
 
-                let right_lines = right_val
-                    .lines()
-                    .map(|line| line.trim())
-                    .fold(String::new(), |acc, x| acc + x);
-
-                if !(left_lines == right_lines) {
+                if !(left_str == right_str) {
                     panic!(r#"assertion failed: `(left == right)`
   left: `{}`,
- right: `{}`: {}"#, left_lines, right_lines,
+ right: `{}`: {}"#, left_str, right_str,
                     format_args!($($arg)+))
                 }
             }
@@ -312,12 +297,13 @@ macro_rules! assert_str_trim_all_eq {
     });
 }
 
-/// Asserts that multiline strings([`&str`] or [`String`]) are identical when
-/// every line is trimmed and new lines are removed.
+/// Asserts that multiline strings([`&str`] or [`String`]) are not identical after
+/// removing **all** whitespace (spaces, tabs, and line breaks, anywhere in the
+/// string). Useful for comparing minified and pretty-printed formats.
 ///
 /// # Examples
 ///
-/// Test on inequality of two trimmed strings:
+/// Test on inequality of two strings ignoring all whitespace:
 ///
 /// ```
 /// use assert_str::assert_str_trim_all_ne;
@@ -332,44 +318,30 @@ macro_rules! assert_str_trim_all_ne {
     ($left:expr, $right:expr) => ({
         match (&$left, &$right) {
             (left_val, right_val) => {
-                let left_lines = left_val
-                    .lines()
-                    .map(|x| x.trim())
-                    .fold(String::new(), |acc, x| acc + x);
+                let left_str = left_val.split_whitespace().collect::<String>();
+                let right_str = right_val.split_whitespace().collect::<String>();
 
-                let right_lines = right_val
-                    .lines()
-                    .map(|x| x.trim())
-                    .fold(String::new(), |acc, x| acc + x);
-
-                if (left_lines == right_lines) {
+                if (left_str == right_str) {
                     panic!(r#"assertion failed: `(left != right)`
   left: `{}`,
- right: `{}`"#, left_lines, right_lines)
+ right: `{}`"#, left_str, right_str)
                 }
             }
         }
     });
     ($left:expr, $right:expr,) => ({
-        $crate::assert_str_trim_ne!($left, $right)
+        $crate::assert_str_trim_all_ne!($left, $right)
     });
     ($left:expr, $right:expr, $($arg:tt)+) => ({
         match (&$left, &$right) {
             (left_val, right_val) => {
-                let left_lines = left_val
-                    .lines()
-                    .map(|x| x.trim())
-                    .fold(String::new(), |acc, x| acc + x);
+                let left_str = left_val.split_whitespace().collect::<String>();
+                let right_str = right_val.split_whitespace().collect::<String>();
 
-                let right_lines = right_val
-                    .lines()
-                    .map(|x| x.trim())
-                    .fold(String::new(), |acc, x| acc + x);
-
-                if (left_lines == right_lines) {
+                if (left_str == right_str) {
                     panic!(r#"assertion failed: `(left != right)`
   left: `{}`,
- right: `{}`: {}"#, left_lines, right_lines,
+ right: `{}`: {}"#, left_str, right_str,
                     format_args!($($arg)+))
                 }
             }
@@ -494,5 +466,28 @@ mod tests {
         assert_str_trim_all_ne!(&left, right, "Message");
         assert_str_trim_all_ne!(left, &right, "Message");
         assert_str_trim_all_ne!(&left, &right, "Message");
+    }
+
+    // Regression tests for the `trim_all` semantics bugs.
+    //
+    // `trim_all` must remove ALL whitespace (its documented contract: "removes all
+    // whitespace including between tags"). Previously the 2-arg and trailing-comma
+    // arms used `trim_eq` semantics (line-based, internal whitespace preserved) and
+    // the trailing-comma arm even delegated to the wrong macro, so these inputs --
+    // which differ only by internal whitespace -- were wrongly reported unequal.
+    #[test]
+    fn trim_all_eq_ignores_internal_whitespace() {
+        assert_str_trim_all_eq!("a b", "ab");
+        assert_str_trim_all_eq!("a b", "ab",);
+        assert_str_trim_all_eq!("a b", "ab", "internal whitespace must be ignored");
+    }
+
+    // `trim_all_ne` must use `trim_all` semantics on every arm too (the trailing-comma
+    // arm previously delegated to `assert_str_trim_ne!`).
+    #[test]
+    fn trim_all_ne_uses_trim_all_semantics() {
+        assert_str_trim_all_ne!("abc", "x y z");
+        assert_str_trim_all_ne!("abc", "x y z",);
+        assert_str_trim_all_ne!("abc", "x y z", "content differs after removing whitespace");
     }
 }
