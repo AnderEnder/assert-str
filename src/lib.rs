@@ -10,6 +10,87 @@
 //! [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 //! [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
 
+/// Normalization strategy shared by all of the assertion macros.
+///
+/// It is exposed so the exact same normalization the macros use can be reused
+/// outside of assertions -- for example to pre-process snapshots, build
+/// whitespace-insensitive hash/sort keys, or write your own comparison via
+/// [`normalize`].
+///
+/// This enum is `#[non_exhaustive]`: additional modes may be added in future
+/// releases without a breaking change.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Mode {
+    /// Compare line by line, treating `\n` and `\r\n` as equivalent. A single
+    /// trailing newline is ignored (a consequence of [`str::lines`]).
+    Lines,
+    /// Like [`Mode::Lines`], but additionally trims each line and drops empty
+    /// lines.
+    Trim,
+    /// Removes **all** whitespace anywhere in the string (spaces, tabs, and
+    /// line breaks). Useful for comparing minified and pretty-printed formats.
+    TrimAll,
+}
+
+/// Normalizes `s` according to `mode`, returning the canonical form that the
+/// assertion macros compare.
+///
+/// # Examples
+///
+/// ```
+/// use assert_str::{normalize, Mode};
+///
+/// assert_eq!(normalize("a\r\nb", Mode::Lines), "a\nb");
+/// assert_eq!(normalize("  a \n\n b ", Mode::Trim), "a\nb");
+/// assert_eq!(normalize("a b\nc", Mode::TrimAll), "abc");
+/// ```
+pub fn normalize(s: &str, mode: Mode) -> String {
+    match mode {
+        Mode::Lines => s.lines().collect::<Vec<_>>().join("\n"),
+        Mode::Trim => s
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Mode::TrimAll => s.split_whitespace().collect(),
+    }
+}
+
+/// Implementation detail shared by the assertion macros. Not part of the
+/// public API -- use the macros instead.
+///
+/// It is `pub` only so the exported macros can reach it as
+/// `$crate::assert_str_impl`; `#[track_caller]` keeps panics pointing at the
+/// call site rather than at this crate.
+#[doc(hidden)]
+#[track_caller]
+pub fn assert_str_impl(
+    left: impl AsRef<str>,
+    right: impl AsRef<str>,
+    mode: Mode,
+    negated: bool,
+    args: Option<core::fmt::Arguments<'_>>,
+) {
+    let left = normalize(left.as_ref(), mode);
+    let right = normalize(right.as_ref(), mode);
+
+    // `negated` selects the failing condition: `assert_str_eq!` fails when the
+    // normalized forms differ, `assert_str_ne!` fails when they are equal.
+    if (left == right) == negated {
+        let op = if negated { "!=" } else { "==" };
+        match args {
+            Some(args) => panic!(
+                "assertion failed: `(left {op} right)`\n  left: `{left}`,\n right: `{right}`: {args}"
+            ),
+            None => panic!(
+                "assertion failed: `(left {op} right)`\n  left: `{left}`,\n right: `{right}`"
+            ),
+        }
+    }
+}
+
 /// Asserts that multiline strings([`&str`] or [`String`]) are identical. It
 /// ignores different new line characters for different OSes: `\n` or `\r\n`.
 ///
@@ -26,36 +107,18 @@
 /// [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
 #[macro_export]
 macro_rules! assert_str_eq {
-    ($left:expr, $right:expr) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_lines = left_val.lines().collect::<Vec<_>>();
-                let right_lines = right_val.lines().collect::<Vec<_>>();
-                if !(left_lines == right_lines) {
-                    panic!(r#"assertion failed: `(left == right)`
-  left: `{}`,
- right: `{}`"#, left_lines.join("\n"), right_lines.join("\n"))
-                }
-            }
-        }
-    });
-    ($left:expr, $right:expr,) => ({
-        $crate::assert_str_eq!($left, $right)
-    });
-    ($left:expr, $right:expr, $($arg:tt)+) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_lines = left_val.lines().collect::<Vec<_>>();
-                let right_lines = right_val.lines().collect::<Vec<_>>();
-                if !(left_lines == right_lines) {
-                    panic!(r#"assertion failed: `(left == right)`
-  left: `{}`,
- right: `{}`: {}"#, left_lines.join("\n"), right_lines.join("\n"),
-                    format_args!($($arg)+))
-                }
-            }
-        }
-    });
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_str_impl(&$left, &$right, $crate::Mode::Lines, false, ::core::option::Option::None)
+    };
+    ($left:expr, $right:expr, $($arg:tt)+) => {
+        $crate::assert_str_impl(
+            &$left,
+            &$right,
+            $crate::Mode::Lines,
+            false,
+            ::core::option::Option::Some(::core::format_args!($($arg)+)),
+        )
+    };
 }
 
 /// Asserts that multiline strings([`&str`] or [`String`]) are not identical. It
@@ -74,36 +137,18 @@ macro_rules! assert_str_eq {
 /// [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
 #[macro_export]
 macro_rules! assert_str_ne {
-    ($left:expr, $right:expr) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_lines = left_val.lines().collect::<Vec<_>>();
-                let right_lines = right_val.lines().collect::<Vec<_>>();
-                if (left_lines == right_lines) {
-                    panic!(r#"assertion failed: `(left != right)`
-  left: `{}`,
- right: `{}`"#, left_lines.join("\n"), right_lines.join("\n"))
-                }
-            }
-        }
-    });
-    ($left:expr, $right:expr,) => ({
-        $crate::assert_str_ne!($left, $right)
-    });
-    ($left:expr, $right:expr, $($arg:tt)+) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_lines = left_val.lines().collect::<Vec<_>>();
-                let right_lines = right_val.lines().collect::<Vec<_>>();
-                if (left_lines == right_lines) {
-                    panic!(r#"assertion failed: `(left != right)`
-  left: `{}`,
-  right: `{}`: {}"#, left_lines.join("\n"), right_lines.join("\n"),
-                    format_args!($($arg)+))
-                }
-            }
-        }
-    });
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_str_impl(&$left, &$right, $crate::Mode::Lines, true, ::core::option::Option::None)
+    };
+    ($left:expr, $right:expr, $($arg:tt)+) => {
+        $crate::assert_str_impl(
+            &$left,
+            &$right,
+            $crate::Mode::Lines,
+            true,
+            ::core::option::Option::Some(::core::format_args!($($arg)+)),
+        )
+    };
 }
 
 /// Asserts that multiline strings([`&str`] or [`String`]) are identical when
@@ -124,56 +169,18 @@ macro_rules! assert_str_ne {
 /// [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
 #[macro_export]
 macro_rules! assert_str_trim_eq {
-    ($left:expr, $right:expr) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_lines = left_val
-                    .lines()
-                    .map(|line| line.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                let right_lines = right_val
-                    .lines()
-                    .map(|line| line.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                if !(left_lines == right_lines) {
-                    panic!(r#"assertion failed: `(left == right)`
-  left: `{}`,
- right: `{}`"#, left_lines.join("\n"), right_lines.join("\n"))
-                }
-            }
-        }
-    });
-    ($left:expr, $right:expr,) => ({
-        $crate::assert_str_trim_eq!($left, $right)
-    });
-    ($left:expr, $right:expr, $($arg:tt)+) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_lines = left_val
-                    .lines()
-                    .map(|line| line.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                let right_lines = right_val
-                    .lines()
-                    .map(|line| line.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                if !(left_lines == right_lines) {
-                    panic!(r#"assertion failed: `(left == right)`
-  left: `{}`,
- right: `{}`: {}"#, left_lines.join("\n"), right_lines.join("\n"),
-                    format_args!($($arg)+))
-                }
-            }
-        }
-    });
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_str_impl(&$left, &$right, $crate::Mode::Trim, false, ::core::option::Option::None)
+    };
+    ($left:expr, $right:expr, $($arg:tt)+) => {
+        $crate::assert_str_impl(
+            &$left,
+            &$right,
+            $crate::Mode::Trim,
+            false,
+            ::core::option::Option::Some(::core::format_args!($($arg)+)),
+        )
+    };
 }
 
 /// Asserts that multiline strings([`&str`] or [`String`]) are identical. It
@@ -193,56 +200,18 @@ macro_rules! assert_str_trim_eq {
 /// [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
 #[macro_export]
 macro_rules! assert_str_trim_ne {
-    ($left:expr, $right:expr) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_lines = left_val
-                    .lines()
-                    .map(|x| x.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                let right_lines = right_val
-                    .lines()
-                    .map(|x| x.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                if (left_lines == right_lines) {
-                    panic!(r#"assertion failed: `(left != right)`
-  left: `{}`,
- right: `{}`"#, left_lines.join("\n"), right_lines.join("\n"))
-                }
-            }
-        }
-    });
-    ($left:expr, $right:expr,) => ({
-        $crate::assert_str_trim_ne!($left, $right)
-    });
-    ($left:expr, $right:expr, $($arg:tt)+) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_lines = left_val
-                    .lines()
-                    .map(|x| x.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                let right_lines = right_val
-                    .lines()
-                    .map(|x| x.trim())
-                    .filter(|line| !line.is_empty())
-                    .collect::<Vec<_>>();
-
-                if (left_lines == right_lines) {
-                    panic!(r#"assertion failed: `(left != right)`
-  left: `{}`,
- right: `{}`: {}"#, left_lines.join("\n"), right_lines.join("\n"),
-                    format_args!($($arg)+))
-                }
-            }
-        }
-    });
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_str_impl(&$left, &$right, $crate::Mode::Trim, true, ::core::option::Option::None)
+    };
+    ($left:expr, $right:expr, $($arg:tt)+) => {
+        $crate::assert_str_impl(
+            &$left,
+            &$right,
+            $crate::Mode::Trim,
+            true,
+            ::core::option::Option::Some(::core::format_args!($($arg)+)),
+        )
+    };
 }
 
 /// Asserts that multiline strings([`&str`] or [`String`]) are identical after
@@ -263,38 +232,18 @@ macro_rules! assert_str_trim_ne {
 /// [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
 #[macro_export]
 macro_rules! assert_str_trim_all_eq {
-    ($left:expr, $right:expr) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_str = left_val.split_whitespace().collect::<String>();
-                let right_str = right_val.split_whitespace().collect::<String>();
-
-                if !(left_str == right_str) {
-                    panic!(r#"assertion failed: `(left == right)`
-  left: `{}`,
- right: `{}`"#, left_str, right_str)
-                }
-            }
-        }
-    });
-    ($left:expr, $right:expr,) => ({
-        $crate::assert_str_trim_all_eq!($left, $right)
-    });
-    ($left:expr, $right:expr, $($arg:tt)+) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_str = left_val.split_whitespace().collect::<String>();
-                let right_str = right_val.split_whitespace().collect::<String>();
-
-                if !(left_str == right_str) {
-                    panic!(r#"assertion failed: `(left == right)`
-  left: `{}`,
- right: `{}`: {}"#, left_str, right_str,
-                    format_args!($($arg)+))
-                }
-            }
-        }
-    });
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_str_impl(&$left, &$right, $crate::Mode::TrimAll, false, ::core::option::Option::None)
+    };
+    ($left:expr, $right:expr, $($arg:tt)+) => {
+        $crate::assert_str_impl(
+            &$left,
+            &$right,
+            $crate::Mode::TrimAll,
+            false,
+            ::core::option::Option::Some(::core::format_args!($($arg)+)),
+        )
+    };
 }
 
 /// Asserts that multiline strings([`&str`] or [`String`]) are not identical after
@@ -315,42 +264,27 @@ macro_rules! assert_str_trim_all_eq {
 /// [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
 #[macro_export]
 macro_rules! assert_str_trim_all_ne {
-    ($left:expr, $right:expr) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_str = left_val.split_whitespace().collect::<String>();
-                let right_str = right_val.split_whitespace().collect::<String>();
-
-                if (left_str == right_str) {
-                    panic!(r#"assertion failed: `(left != right)`
-  left: `{}`,
- right: `{}`"#, left_str, right_str)
-                }
-            }
-        }
-    });
-    ($left:expr, $right:expr,) => ({
-        $crate::assert_str_trim_all_ne!($left, $right)
-    });
-    ($left:expr, $right:expr, $($arg:tt)+) => ({
-        match (&$left, &$right) {
-            (left_val, right_val) => {
-                let left_str = left_val.split_whitespace().collect::<String>();
-                let right_str = right_val.split_whitespace().collect::<String>();
-
-                if (left_str == right_str) {
-                    panic!(r#"assertion failed: `(left != right)`
-  left: `{}`,
- right: `{}`: {}"#, left_str, right_str,
-                    format_args!($($arg)+))
-                }
-            }
-        }
-    });
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_str_impl(&$left, &$right, $crate::Mode::TrimAll, true, ::core::option::Option::None)
+    };
+    ($left:expr, $right:expr, $($arg:tt)+) => {
+        $crate::assert_str_impl(
+            &$left,
+            &$right,
+            $crate::Mode::TrimAll,
+            true,
+            ::core::option::Option::Some(::core::format_args!($($arg)+)),
+        )
+    };
 }
 
 #[cfg(test)]
 mod tests {
+    // Several tests pass `.to_owned()` values on purpose: they exercise that the
+    // macros accept owned `String`s as well as `&str`/`&String`. That is part of
+    // the contract, so the conversions are intentional rather than redundant.
+    #![allow(clippy::unnecessary_to_owned)]
+
     #[test]
     fn cross_str_equal_simple() {
         assert_str_eq!("Line\nLine2", "Line\r\nLine2");
