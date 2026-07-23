@@ -2,6 +2,8 @@
 //! The API is very similar to the API provided by the stdlib's own assert_eq!
 //! or assert_ne!. Left and right expression could be different types.
 //!
+//! This crate contains no `unsafe` code (`#![forbid(unsafe_code)]`).
+//!
 //! # Examples
 //!
 //! Some examples are provided in the docs for
@@ -9,6 +11,7 @@
 //!
 //! [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 //! [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
+#![forbid(unsafe_code)]
 
 /// Normalization strategy shared by all of the assertion macros.
 ///

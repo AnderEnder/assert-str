@@ -14,14 +14,14 @@ Add the dependency to your Cargo.toml:
 
 ```toml
 [dependencies]
-assert-str = "0.1"
+assert-str = "0.3"
 ```
 
 Or
 
 ```toml
 [dev-dependencies]
-assert-str = "0.1"
+assert-str = "0.3"
 ```
 
 Import the macros in your test module or main file:
@@ -55,3 +55,17 @@ fn test_trimmed_string_assertions() {
 ```
 * assert_str_trim_eq! ignores leading/trailing whitespace and normalizes line endings.
 * assert_str_trim_all_eq! removes all whitespace (including between tags), useful for comparing minified and pretty-printed formats.
+
+## Reusable normalization
+
+The same normalization the macros use is also available as a plain function, so
+you can reuse it outside of assertions — for example to pre-process snapshots,
+build whitespace-insensitive hash/sort keys, or write your own comparison:
+
+```rust
+use assert_str::{normalize, Mode};
+
+assert_eq!(normalize("a\r\nb", Mode::Lines), "a\nb");
+assert_eq!(normalize("  a \n\n b ", Mode::Trim), "a\nb");
+assert_eq!(normalize("a b\nc", Mode::TrimAll), "abc");
+```
