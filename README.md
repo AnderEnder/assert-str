@@ -45,6 +45,7 @@ format message.
 | ------ | --------------------------------------- |
 | `assert_str_eq!` / `assert_str_ne!` | Line endings only (`\n` ≡ `\r\n`). |
 | `assert_str_trim_eq!` / `assert_str_trim_ne!` | Line endings, plus each line is trimmed and blank lines are dropped. |
+| `assert_str_collapse_eq!` / `assert_str_collapse_ne!` | Every run of whitespace collapsed to a single space; word boundaries kept (`"a  b"` ≡ `"a b"`, but `"a b"` ≠ `"ab"`). |
 | `assert_str_trim_all_eq!` / `assert_str_trim_all_ne!` | All whitespace removed, anywhere in the string. |
 
 ```rust
