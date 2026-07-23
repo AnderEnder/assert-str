@@ -100,7 +100,7 @@ pub fn assert_str_impl(
 ///
 /// ```
 /// use assert_str::assert_str_eq;
-/// assert_str_eq!("This string\nEnd", "This string\r\nEnd", "Responces should be equal");
+/// assert_str_eq!("This string\nEnd", "This string\r\nEnd", "Responses should be equal");
 /// ```
 ///
 /// [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
@@ -130,7 +130,7 @@ macro_rules! assert_str_eq {
 ///
 /// ```
 /// use assert_str::assert_str_ne;
-/// assert_str_ne!("This string\nEnd", "This string\r\nFinalEnd", "Responces should not be equal");
+/// assert_str_ne!("This string\nEnd", "This string\r\nFinalEnd", "Responses should not be equal");
 /// ```
 ///
 /// [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
@@ -162,7 +162,7 @@ macro_rules! assert_str_ne {
 /// ```
 /// use assert_str::assert_str_trim_eq;
 /// assert_str_trim_eq!("<html>\t \n\t<head> \n\t</head></html>",
-///     "<html>\r\n<head>\r\n</head></html>", "Responces should be equal");
+///     "<html>\r\n<head>\r\n</head></html>", "Responses should be equal");
 /// ```
 ///
 /// [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
@@ -183,17 +183,18 @@ macro_rules! assert_str_trim_eq {
     };
 }
 
-/// Asserts that multiline strings([`&str`] or [`String`]) are identical. It
-/// ignores different new line characters for different OSes: `\n` or `\r\n`
+/// Asserts that multiline strings([`&str`] or [`String`]) are not identical
+/// when every line is trimmed and empty lines are removed. It ignores different
+/// new line characters for different OSes: `\n` or `\r\n`.
 ///
 /// # Examples
 ///
-/// Test on equality of two trimmed strings:
+/// Test on inequality of two trimmed strings:
 ///
 /// ```
 /// use assert_str::assert_str_trim_ne;
 /// assert_str_trim_ne!("<html>\t \n\t<head> \n\t</head></html>",
-///     "<HTML><head></head></html>", "Responces should not be equal");
+///     "<HTML><head></head></html>", "Responses should not be equal");
 /// ```
 ///
 /// [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
@@ -225,7 +226,7 @@ macro_rules! assert_str_trim_ne {
 /// ```
 /// use assert_str::assert_str_trim_all_eq;
 /// assert_str_trim_all_eq!("<html>\t \n\t<head> \n\t</head></html>",
-///     "<html><head></head></html>", "Responces should be equal");
+///     "<html><head></head></html>", "Responses should be equal");
 /// ```
 ///
 /// [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
@@ -257,7 +258,7 @@ macro_rules! assert_str_trim_all_eq {
 /// ```
 /// use assert_str::assert_str_trim_all_ne;
 /// assert_str_trim_all_ne!("<html>\t \n\t<head> \n\t</head></html>",
-///     "<HTML><head></head></html>", "Responces should not be equal");
+///     "<HTML><head></head></html>", "Responses should not be equal");
 /// ```
 ///
 /// [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
