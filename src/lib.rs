@@ -425,4 +425,114 @@ mod tests {
         assert_str_trim_all_ne!("abc", "x y z",);
         assert_str_trim_all_ne!("abc", "x y z", "content differs after removing whitespace");
     }
+
+    // Failure paths: verify each macro panics when the assertion is violated and
+    // that the panic message keeps the documented format on every arm.
+    #[test]
+    #[should_panic(expected = "assertion failed: `(left == right)`")]
+    fn eq_panics_when_different() {
+        assert_str_eq!("a", "b");
+    }
+
+    #[test]
+    #[should_panic(expected = " right: `b`: custom 42")]
+    fn eq_panics_with_custom_message() {
+        assert_str_eq!("a", "b", "custom {}", 42);
+    }
+
+    #[test]
+    #[should_panic(expected = "assertion failed: `(left != right)`")]
+    fn ne_panics_when_equal() {
+        assert_str_ne!("a\nb", "a\r\nb");
+    }
+
+    #[test]
+    #[should_panic(expected = "assertion failed: `(left == right)`")]
+    fn trim_eq_panics_when_different() {
+        assert_str_trim_eq!(" a \n b ", "a\nc");
+    }
+
+    // Regression (needs `should_panic`, so it could not live in the bug-fix PR):
+    // the trailing-comma `trim_all_ne` arm used to delegate to `assert_str_trim_ne!`
+    // and would NOT panic here. With correct `trim_all` semantics `"a b"` and `"ab"`
+    // are equal, so `ne` must panic.
+    #[test]
+    #[should_panic(expected = "assertion failed: `(left != right)`")]
+    fn trim_all_ne_trailing_comma_panics_on_whitespace_only_difference() {
+        assert_str_trim_all_ne!("a b", "ab",);
+    }
+
+    /// Direct unit tests for the public [`normalize`](crate::normalize) function.
+    mod normalize_fn {
+        use crate::{Mode, normalize};
+
+        #[test]
+        fn lines_treats_lf_and_crlf_as_equal() {
+            assert_eq!(normalize("a\r\nb", Mode::Lines), "a\nb");
+            assert_eq!(normalize("a\nb", Mode::Lines), "a\nb");
+        }
+
+        #[test]
+        fn lines_absorbs_a_single_trailing_newline() {
+            assert_eq!(normalize("a\nb\n", Mode::Lines), "a\nb");
+            assert_eq!(normalize("a\nb", Mode::Lines), "a\nb");
+        }
+
+        #[test]
+        fn trim_strips_line_edges_and_drops_blank_lines() {
+            assert_eq!(normalize("  a  \n\n\t b \t", Mode::Trim), "a\nb");
+        }
+
+        #[test]
+        fn trim_all_removes_every_whitespace_run() {
+            assert_eq!(normalize("a b\tc\n d ", Mode::TrimAll), "abcd");
+        }
+
+        #[test]
+        fn empty_input_normalizes_to_empty() {
+            assert_eq!(normalize("", Mode::Lines), "");
+            assert_eq!(normalize("", Mode::Trim), "");
+            assert_eq!(normalize("", Mode::TrimAll), "");
+        }
+    }
+
+    /// Characterization tests documenting current normalization behaviour on
+    /// tricky Unicode / whitespace inputs. These pin down *what the crate does
+    /// today* (not necessarily what it should ideally do) so any future change
+    /// is a deliberate one.
+    mod behaviour_edge_cases {
+        use crate::{Mode, normalize};
+
+        // `str::lines()` only splits on `\n` and `\r\n`. A classic-Mac bare `\r`
+        // is therefore NOT treated as a line break and is preserved.
+        #[test]
+        fn bare_carriage_return_is_not_a_line_break() {
+            assert_eq!(normalize("a\rb", Mode::Lines), "a\rb");
+        }
+
+        // Unicode LINE SEPARATOR (U+2028) is likewise not split by `lines()`.
+        #[test]
+        fn unicode_line_separator_is_not_split_by_lines() {
+            assert_eq!(normalize("a\u{2028}b", Mode::Lines), "a\u{2028}b");
+        }
+
+        // A byte-order mark is not whitespace, so no mode strips it.
+        #[test]
+        fn byte_order_mark_is_preserved() {
+            assert_eq!(normalize("\u{feff}hi", Mode::TrimAll), "\u{feff}hi");
+        }
+
+        // `trim`/`split_whitespace` use the full Unicode `White_Space` set, so a
+        // non-breaking space IS treated as whitespace and removed by `TrimAll`.
+        #[test]
+        fn non_breaking_space_is_whitespace() {
+            assert_eq!(normalize("a\u{a0}b", Mode::TrimAll), "ab");
+        }
+
+        // A zero-width space is NOT `White_Space`, so it survives normalization.
+        #[test]
+        fn zero_width_space_is_preserved() {
+            assert_eq!(normalize("a\u{200b}b", Mode::TrimAll), "a\u{200b}b");
+        }
+    }
 }
