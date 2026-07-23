@@ -17,6 +17,7 @@
 //! | ------ | --------------------------------------- |
 //! | [`assert_str_eq!`] / [`assert_str_ne!`] | Line endings only (`\n` ≡ `\r\n`). |
 //! | [`assert_str_trim_eq!`] / [`assert_str_trim_ne!`] | Line endings, plus each line trimmed and blank lines dropped. |
+//! | [`assert_str_collapse_eq!`] / [`assert_str_collapse_ne!`] | Whitespace runs collapsed to a single space (word boundaries kept). |
 //! | [`assert_str_trim_all_eq!`] / [`assert_str_trim_all_ne!`] | All whitespace removed, anywhere in the string. |
 //!
 //! The same normalization is available directly via [`normalize`] and [`Mode`]
@@ -50,6 +51,10 @@ pub enum Mode {
     /// Removes **all** whitespace anywhere in the string (spaces, tabs, and
     /// line breaks). Useful for comparing minified and pretty-printed formats.
     TrimAll,
+    /// Collapses every run of whitespace to a single space and trims the ends,
+    /// preserving word boundaries. Useful for reflowed prose or text where the
+    /// amount of whitespace varies but words must not merge.
+    TrimCollapse,
 }
 
 /// Normalizes `s` according to `mode`, returning the canonical form that the
@@ -74,6 +79,7 @@ pub fn normalize(s: &str, mode: Mode) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
         Mode::TrimAll => s.split_whitespace().collect(),
+        Mode::TrimCollapse => s.split_whitespace().collect::<Vec<_>>().join(" "),
     }
 }
 
@@ -298,6 +304,65 @@ macro_rules! assert_str_trim_all_ne {
     };
 }
 
+/// Asserts that multiline strings([`&str`] or [`String`]) are identical after
+/// collapsing every run of whitespace (spaces, tabs, and line breaks) to a
+/// single space. Word boundaries are preserved, so `"a b"` and `"ab"` are *not*
+/// equal — use [`assert_str_trim_all_eq!`] for that.
+///
+/// # Examples
+///
+/// ```
+/// use assert_str::assert_str_collapse_eq;
+/// assert_str_collapse_eq!("Hello,\n\tworld", "Hello, world", "spacing may vary");
+/// ```
+///
+/// [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
+/// [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
+#[macro_export]
+macro_rules! assert_str_collapse_eq {
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_str_impl(&$left, &$right, $crate::Mode::TrimCollapse, false, ::core::option::Option::None)
+    };
+    ($left:expr, $right:expr, $($arg:tt)+) => {
+        $crate::assert_str_impl(
+            &$left,
+            &$right,
+            $crate::Mode::TrimCollapse,
+            false,
+            ::core::option::Option::Some(::core::format_args!($($arg)+)),
+        )
+    };
+}
+
+/// Asserts that multiline strings([`&str`] or [`String`]) are not identical
+/// after collapsing every run of whitespace (spaces, tabs, and line breaks) to
+/// a single space. Word boundaries are preserved.
+///
+/// # Examples
+///
+/// ```
+/// use assert_str::assert_str_collapse_ne;
+/// assert_str_collapse_ne!("a b", "ab", "words must not merge");
+/// ```
+///
+/// [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
+/// [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
+#[macro_export]
+macro_rules! assert_str_collapse_ne {
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_str_impl(&$left, &$right, $crate::Mode::TrimCollapse, true, ::core::option::Option::None)
+    };
+    ($left:expr, $right:expr, $($arg:tt)+) => {
+        $crate::assert_str_impl(
+            &$left,
+            &$right,
+            $crate::Mode::TrimCollapse,
+            true,
+            ::core::option::Option::Some(::core::format_args!($($arg)+)),
+        )
+    };
+}
+
 #[cfg(test)]
 mod tests {
     // Several tests pass `.to_owned()` values on purpose: they exercise that the
@@ -445,6 +510,23 @@ mod tests {
         assert_str_trim_all_ne!("abc", "x y z", "content differs after removing whitespace");
     }
 
+    // `collapse` normalizes whitespace *runs* to a single space but keeps word
+    // boundaries, so it sits between `trim` and `trim_all`.
+    #[test]
+    fn collapse_eq_ignores_whitespace_runs() {
+        assert_str_collapse_eq!("a   b", "a b");
+        assert_str_collapse_eq!("Hello,\n\tworld", "Hello, world",);
+        assert_str_collapse_eq!("  a  b  ", "a b", "runs collapse, ends trim");
+    }
+
+    #[test]
+    fn collapse_ne_keeps_word_boundaries() {
+        // Distinct from trim_all: "a b" must NOT equal "ab".
+        assert_str_collapse_ne!("a b", "ab");
+        assert_str_collapse_ne!("a b", "ab",);
+        assert_str_collapse_ne!("a b", "ab", "words must not merge");
+    }
+
     // Failure paths: verify each macro panics when the assertion is violated and
     // that the panic message keeps the documented format on every arm.
     #[test]
@@ -505,6 +587,12 @@ mod tests {
         #[test]
         fn trim_all_removes_every_whitespace_run() {
             assert_eq!(normalize("a b\tc\n d ", Mode::TrimAll), "abcd");
+        }
+
+        #[test]
+        fn trim_collapse_collapses_runs_to_single_space() {
+            assert_eq!(normalize("a  b\n c ", Mode::TrimCollapse), "a b c");
+            assert_eq!(normalize("a b", Mode::TrimCollapse), "a b"); // word boundary kept
         }
 
         #[test]

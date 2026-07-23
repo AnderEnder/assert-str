@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Mode::TrimCollapse` and the `assert_str_collapse_eq!` / `assert_str_collapse_ne!`
+  macros: normalize by collapsing every run of whitespace to a single space while
+  preserving word boundaries (`"a  b"` == `"a b"`, but `"a b"` != `"ab"`). Useful for
+  reflowed prose or text where the amount of whitespace varies.
+
 ## [0.3.0] - 2026-07-24
 
 ### Fixed
