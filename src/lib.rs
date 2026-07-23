@@ -1,13 +1,29 @@
-//! Macros for asserting of multiline strings [`String`] and [`&str`].
-//! The API is very similar to the API provided by the stdlib's own assert_eq!
-//! or assert_ne!. Left and right expression could be different types.
+//! Macros for asserting multiline [`String`] and [`&str`] values.
 //!
-//! This crate contains no `unsafe` code (`#![forbid(unsafe_code)]`).
+//! The API mirrors the standard library's [`assert_eq!`] / [`assert_ne!`], but
+//! before comparing, both operands are normalized so that differences which are
+//! usually noise get ignored. Every macro treats `\n` and `\r\n` as equivalent;
+//! the `trim` and `trim_all` variants additionally normalize whitespace. The
+//! left and right operands may be different types (`&str`, [`String`],
+//! `&String`, …).
 //!
-//! # Examples
+//! # Macros
 //!
-//! Some examples are provided in the docs for
-//! [each individual macro](#macros).
+//! Each `*_eq!` asserts equality and each `*_ne!` asserts inequality after
+//! applying the normalization below. All accept an optional trailing format
+//! message, like [`assert_eq!`].
+//!
+//! | Macros | Normalization applied before comparing |
+//! | ------ | --------------------------------------- |
+//! | [`assert_str_eq!`] / [`assert_str_ne!`] | Line endings only (`\n` ≡ `\r\n`). |
+//! | [`assert_str_trim_eq!`] / [`assert_str_trim_ne!`] | Line endings, plus each line trimmed and blank lines dropped. |
+//! | [`assert_str_trim_all_eq!`] / [`assert_str_trim_all_ne!`] | All whitespace removed, anywhere in the string. |
+//!
+//! The same normalization is available directly via [`normalize`] and [`Mode`]
+//! for reuse outside of assertions.
+//!
+//! This crate has no dependencies and contains no `unsafe` code
+//! (`#![forbid(unsafe_code)]`).
 //!
 //! [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 //! [`&str`]: https://doc.rust-lang.org/std/primitive.str.html

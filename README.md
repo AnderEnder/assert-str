@@ -4,48 +4,60 @@
 [![codecov](https://codecov.io/gh/AnderEnder/assert-str/branch/master/graph/badge.svg)](https://codecov.io/gh/AnderEnder/assert-str)
 [![crates.io](https://img.shields.io/crates/v/assert-str.svg)](https://crates.io/crates/assert-str)
 
-Macros for Asserting Multiline Strings
+Macros for asserting multiline strings.
 
-This is a set of macros designed to assert strings that may be generated on different operating systems, potentially containing different newline characters or varying levels of indentation. These macros allow you to compare prettified JSON or XML with their compressed versions.
+`assert-str` provides drop-in alternatives to `assert_eq!` / `assert_ne!` for
+comparing multiline `&str` / `String` values while ignoring differences that are
+usually noise: OS-specific line endings (`\n` vs `\r\n`), indentation, and other
+whitespace. It is handy for comparing text generated on different platforms, or
+a prettified JSON/XML/HTML value against its compact form. The left and right
+operands may be different types (`&str`, `String`, `&String`, …).
+
+No dependencies · no `unsafe` code · MSRV 1.85 (edition 2024).
 
 ## Usage
 
-Add the dependency to your Cargo.toml:
-
-```toml
-[dependencies]
-assert-str = "0.3"
-```
-
-Or
+Add the dependency — usually as a dev-dependency, since these are test helpers:
 
 ```toml
 [dev-dependencies]
 assert-str = "0.3"
 ```
 
-Import the macros in your test module or main file:
+Import the macros:
+
 ```rust
 use assert_str::{assert_str_eq, assert_str_ne};
 use assert_str::{assert_str_trim_eq, assert_str_trim_ne};
 use assert_str::{assert_str_trim_all_eq, assert_str_trim_all_ne};
-```
-
-Or if you want to import all macros:
-```rust
+// …or simply:
 use assert_str::*;
 ```
 
-Use the macros:
-```
+## Macros
+
+Each `*_eq!` macro asserts equality and each `*_ne!` macro asserts inequality
+**after** applying a normalization. All of them treat `\n` and `\r\n` as
+equivalent, and — like the standard `assert_eq!` — accept an optional trailing
+format message.
+
+| Macros | Normalization applied before comparing |
+| ------ | --------------------------------------- |
+| `assert_str_eq!` / `assert_str_ne!` | Line endings only (`\n` ≡ `\r\n`). |
+| `assert_str_trim_eq!` / `assert_str_trim_ne!` | Line endings, plus each line is trimmed and blank lines are dropped. |
+| `assert_str_trim_all_eq!` / `assert_str_trim_all_ne!` | All whitespace removed, anywhere in the string. |
+
+```rust
 #[test]
-fn test_trimmed_string_assertions() {
+fn trimmed_string_assertions() {
+    // Ignores per-line leading/trailing whitespace and normalizes line endings.
     assert_str_trim_eq!(
         "<html>\t \n\t<head> \n\t</head></html>",
         "<html>\r\n<head>\r\n</head></html>",
         "Responses should be equal"
     );
 
+    // Removes all whitespace — compare a pretty-printed value to its minified form.
     assert_str_trim_all_eq!(
         "<html>\t \n\t<head> \n\t</head></html>",
         "<html><head></head></html>",
@@ -53,8 +65,6 @@ fn test_trimmed_string_assertions() {
     );
 }
 ```
-* assert_str_trim_eq! ignores leading/trailing whitespace and normalizes line endings.
-* assert_str_trim_all_eq! removes all whitespace (including between tags), useful for comparing minified and pretty-printed formats.
 
 ## Reusable normalization
 
@@ -69,3 +79,18 @@ assert_eq!(normalize("a\r\nb", Mode::Lines), "a\nb");
 assert_eq!(normalize("  a \n\n b ", Mode::Trim), "a\nb");
 assert_eq!(normalize("a b\nc", Mode::TrimAll), "abc");
 ```
+
+`Mode` is `#[non_exhaustive]`, so more normalization modes may be added in
+future releases without a breaking change.
+
+## Compatibility
+
+`assert_str_trim_all_*` changed in **0.3.0**: it now removes all whitespace
+*including within a line* (matching its documented purpose). If intra-line
+whitespace should stay significant, use `assert_str_trim_eq!` instead. See
+[`CHANGELOG.md`](CHANGELOG.md) for details.
+
+## License
+
+Licensed under either of [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT) at
+your option.
