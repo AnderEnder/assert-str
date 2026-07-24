@@ -83,6 +83,52 @@ pub fn normalize(s: &str, mode: Mode) -> String {
     }
 }
 
+/// A string stored in its [`normalize`]d form, so equality, ordering and
+/// hashing all respect the normalization. Build it once, then compare, sort,
+/// or deduplicate freely — it composes with `assert_eq!`, `HashSet`/`HashMap`
+/// keys, and the rest of the ecosystem.
+///
+/// Equality is over the *normalized* text: two values built with different
+/// [`Mode`]s but equal normalized forms compare equal.
+///
+/// # Examples
+///
+/// ```
+/// use assert_str::{Mode, NormalizedStr};
+///
+/// // Different line endings, same normalized value.
+/// assert_eq!(
+///     NormalizedStr::new("one\r\ntwo", Mode::Lines),
+///     NormalizedStr::new("one\ntwo", Mode::Lines),
+/// );
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NormalizedStr(String);
+
+impl NormalizedStr {
+    /// Normalizes `s` under `mode` and stores the result.
+    pub fn new(s: impl AsRef<str>, mode: Mode) -> Self {
+        NormalizedStr(normalize(s.as_ref(), mode))
+    }
+
+    /// Returns the normalized string slice.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl core::fmt::Display for NormalizedStr {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl AsRef<str> for NormalizedStr {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
 /// Implementation detail shared by the assertion macros. Not part of the
 /// public API -- use the macros instead.
 ///
@@ -640,6 +686,38 @@ mod tests {
         #[test]
         fn zero_width_space_is_preserved() {
             assert_eq!(normalize("a\u{200b}b", Mode::TrimAll), "a\u{200b}b");
+        }
+    }
+
+    mod normalized_str {
+        use crate::{Mode, NormalizedStr};
+
+        #[test]
+        fn equal_after_normalization() {
+            let a = NormalizedStr::new("a\r\nb\n", Mode::Lines);
+            let b = NormalizedStr::new("a\nb", Mode::Lines);
+            assert_eq!(a, b);
+        }
+
+        #[test]
+        fn usable_as_hashset_key_for_dedup() {
+            use std::collections::HashSet;
+            let mut set = HashSet::new();
+            set.insert(NormalizedStr::new("  x \n", Mode::Trim));
+            set.insert(NormalizedStr::new("x", Mode::Trim));
+            assert_eq!(set.len(), 1);
+        }
+
+        #[test]
+        fn ord_sorts_by_normalized_form() {
+            let mut v = [
+                NormalizedStr::new(" b ", Mode::Trim),
+                NormalizedStr::new("a", Mode::Trim),
+                NormalizedStr::new("\tc", Mode::Trim),
+            ];
+            v.sort();
+            let sorted: Vec<&str> = v.iter().map(NormalizedStr::as_str).collect();
+            assert_eq!(sorted, ["a", "b", "c"]);
         }
     }
 }

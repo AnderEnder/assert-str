@@ -84,6 +84,20 @@ assert_eq!(normalize("a b\nc", Mode::TrimAll), "abc");
 `Mode` is `#[non_exhaustive]`, so more normalization modes may be added in
 future releases without a breaking change.
 
+For a value you compare, sort, or deduplicate repeatedly, `NormalizedStr` stores
+the normalized form once and implements `PartialEq`/`Eq`/`Hash`/`Ord` over it, so
+it drops into `assert_eq!`, `HashSet`/`HashMap` keys, and `sort`/`dedup`:
+
+```rust
+use assert_str::{NormalizedStr, Mode};
+use std::collections::HashSet;
+
+let mut seen = HashSet::new();
+seen.insert(NormalizedStr::new("hello\r\nworld", Mode::Lines));
+seen.insert(NormalizedStr::new("hello\nworld", Mode::Lines));
+assert_eq!(seen.len(), 1); // same normalized value
+```
+
 ## Compatibility
 
 `assert_str_trim_all_*` changed in **0.3.0**: it now removes all whitespace

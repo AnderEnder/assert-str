@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   macros: normalize by collapsing every run of whitespace to a single space while
   preserving word boundaries (`"a  b"` == `"a b"`, but `"a b"` != `"ab"`). Useful for
   reflowed prose or text where the amount of whitespace varies.
+- `NormalizedStr` newtype: stores a string in its normalized form so equality,
+  ordering, and hashing all respect the normalization. Composes with `assert_eq!`,
+  `HashSet`/`HashMap` keys, sorting, and deduplication.
 
 ## [0.3.0] - 2026-07-24
 
