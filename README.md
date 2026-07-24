@@ -111,6 +111,19 @@ let n = Normalizer::new(Mode::Trim)
 assert_eq!(n.normalize("Foo\rBAR"), "foo\nbar");
 ```
 
+## Optional features
+
+The default build has no dependencies. Opt-in features add extras:
+
+- **`diff`** — on a failed assertion, render a unified line diff of the
+  normalized forms (via [`similar`](https://crates.io/crates/similar)) instead
+  of printing the two values:
+
+  ```toml
+  [dev-dependencies]
+  assert-str = { version = "0.3", features = ["diff"] }
+  ```
+
 ## Compatibility
 
 `assert_str_trim_all_*` changed in **0.3.0**: it now removes all whitespace

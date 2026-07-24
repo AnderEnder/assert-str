@@ -16,3 +16,8 @@ edition = "2024"
 rust-version = "1.85"
 
 [dependencies]
+similar = { version = "2", optional = true }
+
+[features]
+# Render failed assertions as a unified line diff (pulls in `similar`).
+diff = ["dep:similar"]
