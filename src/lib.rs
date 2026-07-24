@@ -129,6 +129,94 @@ impl AsRef<str> for NormalizedStr {
     }
 }
 
+/// Composes orthogonal, opt-in normalization transforms on top of a base
+/// [`Mode`]. Transforms are applied in a fixed order: strip BOM, then (if
+/// enabled) treat additional characters as line breaks, then the base `Mode`
+/// normalization, then (if enabled) case-folding.
+///
+/// Use this when a plain [`Mode`] is not enough; `normalize(s, mode)` is
+/// equivalent to `Normalizer::new(mode).normalize(s)`.
+///
+/// # Examples
+///
+/// ```
+/// use assert_str::{Mode, Normalizer};
+///
+/// let n = Normalizer::new(Mode::Trim)
+///     .case_insensitive(true)
+///     .universal_newlines(true);
+/// assert_eq!(n.normalize("Foo\rBAR"), "foo\nbar");
+/// ```
+#[derive(Debug, Clone)]
+pub struct Normalizer {
+    mode: Mode,
+    case_insensitive: bool,
+    strip_bom: bool,
+    universal_newlines: bool,
+}
+
+impl Normalizer {
+    /// Creates a normalizer for `mode` with every optional transform disabled.
+    pub fn new(mode: Mode) -> Self {
+        Normalizer {
+            mode,
+            case_insensitive: false,
+            strip_bom: false,
+            universal_newlines: false,
+        }
+    }
+
+    /// Lowercases the result (Unicode-aware) after normalization.
+    pub fn case_insensitive(mut self, yes: bool) -> Self {
+        self.case_insensitive = yes;
+        self
+    }
+
+    /// Removes a single leading byte-order mark (`U+FEFF`) before normalizing.
+    pub fn strip_bom(mut self, yes: bool) -> Self {
+        self.strip_bom = yes;
+        self
+    }
+
+    /// Also treats a bare `\r`, `U+2028`, `U+2029`, `U+0085` (NEL), `U+000B`
+    /// (VT) and `U+000C` (FF) as line breaks, which [`str::lines`] does not.
+    pub fn universal_newlines(mut self, yes: bool) -> Self {
+        self.universal_newlines = yes;
+        self
+    }
+
+    /// Normalizes `s` according to this configuration.
+    pub fn normalize(&self, s: &str) -> String {
+        let s = if self.strip_bom {
+            s.strip_prefix('\u{feff}').unwrap_or(s)
+        } else {
+            s
+        };
+
+        // Replace the CRLF pair *first*, otherwise turning a lone `\r` into
+        // `\n` would convert `\r\n` into `\n\n` and invent a blank line.
+        let owned;
+        let s = if self.universal_newlines {
+            owned = s.replace("\r\n", "\n").replace(
+                [
+                    '\r', '\u{2028}', '\u{2029}', '\u{0085}', '\u{000b}', '\u{000c}',
+                ],
+                "\n",
+            );
+            owned.as_str()
+        } else {
+            s
+        };
+
+        let out = normalize(s, self.mode);
+        if self.case_insensitive {
+            out.to_lowercase()
+        } else {
+            out
+        }
+    }
+}
+
 /// Implementation detail shared by the assertion macros. Not part of the
 /// public API -- use the macros instead.
 ///
@@ -718,6 +806,51 @@ mod tests {
             v.sort();
             let sorted: Vec<&str> = v.iter().map(NormalizedStr::as_str).collect();
             assert_eq!(sorted, ["a", "b", "c"]);
+        }
+    }
+
+    mod normalizer {
+        use crate::{Mode, Normalizer};
+
+        #[test]
+        fn case_insensitive_folds_case() {
+            assert_eq!(
+                Normalizer::new(Mode::TrimAll)
+                    .case_insensitive(true)
+                    .normalize("ABC"),
+                "abc"
+            );
+        }
+
+        #[test]
+        fn strip_bom_removes_leading_feff() {
+            assert_eq!(
+                Normalizer::new(Mode::Lines)
+                    .strip_bom(true)
+                    .normalize("\u{feff}hi"),
+                "hi"
+            );
+        }
+
+        #[test]
+        fn universal_newlines_splits_bare_cr_and_u2028() {
+            let n = Normalizer::new(Mode::Lines).universal_newlines(true);
+            assert_eq!(n.normalize("a\rb"), "a\nb");
+            assert_eq!(n.normalize("a\u{2028}b"), "a\nb");
+        }
+
+        #[test]
+        fn universal_newlines_preserves_blank_lines() {
+            let n = Normalizer::new(Mode::Lines).universal_newlines(true);
+            assert_eq!(n.normalize("a\r\n\r\nb"), "a\n\nb"); // blank line kept
+        }
+
+        #[test]
+        fn default_normalizer_matches_free_function() {
+            assert_eq!(
+                Normalizer::new(Mode::Trim).normalize("  a \n\n b "),
+                crate::normalize("  a \n\n b ", Mode::Trim)
+            );
         }
     }
 }
