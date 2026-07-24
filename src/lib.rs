@@ -23,8 +23,8 @@
 //! The same normalization is available directly via [`normalize`] and [`Mode`]
 //! for reuse outside of assertions.
 //!
-//! This crate has no dependencies and contains no `unsafe` code
-//! (`#![forbid(unsafe_code)]`).
+//! By default this crate has no dependencies (the optional `diff` feature pulls
+//! in `similar`) and contains no `unsafe` code (`#![forbid(unsafe_code)]`).
 //!
 //! [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 //! [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
@@ -239,13 +239,24 @@ pub fn assert_str_impl(
     // normalized forms differ, `assert_str_ne!` fails when they are equal.
     if (left == right) == negated {
         let op = if negated { "!=" } else { "==" };
+
+        // With the `diff` feature, show a unified line diff of the *normalized*
+        // forms (what was actually compared). Without it, keep the plain
+        // two-value message and stay dependency-free.
+        #[cfg(feature = "diff")]
+        let body = format!(
+            "assertion failed: `(left {op} right)`\n{}",
+            similar::TextDiff::from_lines(left.as_str(), right.as_str())
+                .unified_diff()
+                .header("left", "right")
+        );
+        #[cfg(not(feature = "diff"))]
+        let body =
+            format!("assertion failed: `(left {op} right)`\n  left: `{left}`,\n right: `{right}`");
+
         match args {
-            Some(args) => panic!(
-                "assertion failed: `(left {op} right)`\n  left: `{left}`,\n right: `{right}`: {args}"
-            ),
-            None => panic!(
-                "assertion failed: `(left {op} right)`\n  left: `{left}`,\n right: `{right}`"
-            ),
+            Some(args) => panic!("{body}: {args}"),
+            None => panic!("{body}"),
         }
     }
 }
@@ -669,9 +680,19 @@ mod tests {
         assert_str_eq!("a", "b");
     }
 
+    // Format-agnostic: the custom message is appended regardless of whether the
+    // `diff` feature reshapes the body.
+    #[test]
+    #[should_panic(expected = "custom 42")]
+    fn eq_panics_with_custom_message() {
+        assert_str_eq!("a", "b", "custom {}", 42);
+    }
+
+    // The default (no-`diff`) build uses the plain two-value layout.
+    #[cfg(not(feature = "diff"))]
     #[test]
     #[should_panic(expected = " right: `b`: custom 42")]
-    fn eq_panics_with_custom_message() {
+    fn eq_default_message_layout() {
         assert_str_eq!("a", "b", "custom {}", 42);
     }
 
@@ -695,6 +716,15 @@ mod tests {
     #[should_panic(expected = "assertion failed: `(left != right)`")]
     fn trim_all_ne_trailing_comma_panics_on_whitespace_only_difference() {
         assert_str_trim_all_ne!("a b", "ab",);
+    }
+
+    // With the `diff` feature, a failed assertion renders a unified line diff of
+    // the normalized forms. The `@@` hunk header proves the diff path ran.
+    #[cfg(feature = "diff")]
+    #[test]
+    #[should_panic(expected = "@@")]
+    fn diff_feature_emits_unified_diff() {
+        assert_str_eq!("a\nb\nc", "a\nX\nc");
     }
 
     /// Direct unit tests for the public [`normalize`](crate::normalize) function.

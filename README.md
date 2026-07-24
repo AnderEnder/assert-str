@@ -13,7 +13,7 @@ whitespace. It is handy for comparing text generated on different platforms, or
 a prettified JSON/XML/HTML value against its compact form. The left and right
 operands may be different types (`&str`, `String`, `&String`, …).
 
-No dependencies · no `unsafe` code · MSRV 1.85 (edition 2024).
+No dependencies by default · no `unsafe` code · MSRV 1.85 (edition 2024).
 
 ## Usage
 
@@ -110,6 +110,19 @@ let n = Normalizer::new(Mode::Trim)
     .universal_newlines(true);
 assert_eq!(n.normalize("Foo\rBAR"), "foo\nbar");
 ```
+
+## Optional features
+
+The default build has no dependencies. Opt-in features add extras:
+
+- **`diff`** — on a failed assertion, render a unified line diff of the
+  normalized forms (via [`similar`](https://crates.io/crates/similar)) instead
+  of printing the two values:
+
+  ```toml
+  [dev-dependencies]
+  assert-str = { version = "0.3", features = ["diff"] }
+  ```
 
 ## Compatibility
 

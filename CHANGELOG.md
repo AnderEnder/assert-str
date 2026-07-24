@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `case_insensitive` (Unicode lowercase), `strip_bom` (drop a leading `U+FEFF`),
   and `universal_newlines` (treat bare `\r`, `U+2028`/`U+2029`, NEL, VT and FF as
   line breaks). `normalize(s, mode)` equals `Normalizer::new(mode).normalize(s)`.
+- Optional `diff` cargo feature (off by default): renders failed assertions as a
+  unified line diff of the normalized forms via the `similar` crate. The default
+  build stays dependency-free.
 
 ## [0.3.0] - 2026-07-24
 
