@@ -13,7 +13,7 @@ whitespace. It is handy for comparing text generated on different platforms, or
 a prettified JSON/XML/HTML value against its compact form. The left and right
 operands may be different types (`&str`, `String`, `&String`, …).
 
-No dependencies · no `unsafe` code · MSRV 1.85 (edition 2024).
+No dependencies by default · no `unsafe` code · MSRV 1.85 (edition 2024).
 
 ## Usage
 

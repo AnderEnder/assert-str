@@ -23,8 +23,8 @@
 //! The same normalization is available directly via [`normalize`] and [`Mode`]
 //! for reuse outside of assertions.
 //!
-//! This crate has no dependencies and contains no `unsafe` code
-//! (`#![forbid(unsafe_code)]`).
+//! By default this crate has no dependencies (the optional `diff` feature pulls
+//! in `similar`) and contains no `unsafe` code (`#![forbid(unsafe_code)]`).
 //!
 //! [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 //! [`&str`]: https://doc.rust-lang.org/std/primitive.str.html
