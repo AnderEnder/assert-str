@@ -98,6 +98,19 @@ seen.insert(NormalizedStr::new("hello\nworld", Mode::Lines));
 assert_eq!(seen.len(), 1); // same normalized value
 ```
 
+When a base `Mode` isn't enough, `Normalizer` composes opt-in transforms —
+case-insensitivity, stripping a leading BOM, and universal newline handling
+(bare `\r`, `U+2028`/`U+2029`, NEL, …):
+
+```rust
+use assert_str::{Normalizer, Mode};
+
+let n = Normalizer::new(Mode::Trim)
+    .case_insensitive(true)
+    .universal_newlines(true);
+assert_eq!(n.normalize("Foo\rBAR"), "foo\nbar");
+```
+
 ## Compatibility
 
 `assert_str_trim_all_*` changed in **0.3.0**: it now removes all whitespace

@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NormalizedStr` newtype: stores a string in its normalized form so equality,
   ordering, and hashing all respect the normalization. Composes with `assert_eq!`,
   `HashSet`/`HashMap` keys, sorting, and deduplication.
+- `Normalizer` builder: composes opt-in transforms on top of a base `Mode` —
+  `case_insensitive` (Unicode lowercase), `strip_bom` (drop a leading `U+FEFF`),
+  and `universal_newlines` (treat bare `\r`, `U+2028`/`U+2029`, NEL, VT and FF as
+  line breaks). `normalize(s, mode)` equals `Normalizer::new(mode).normalize(s)`.
 
 ## [0.3.0] - 2026-07-24
 
